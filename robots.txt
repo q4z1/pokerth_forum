@@ -17,6 +17,16 @@ Disallow: /
 User-agent: ClaudeBot
 Disallow: /
 
+# ShapBot/0.1.0 (unbekannter Betreiber, keine Kontakt-URL, aus Google Cloud
+# 34.31.203.120, 34.122.173.216, 23.251.146.115, 34.44.142.114, 34.44.196.215)
+# lief das Forum in Schüben von ~10 Minuten mit 7-8 Anfragen pro Sekunde ab,
+# fast nur viewtopic.php?p= in ID-Reihenfolge. Am 26.11.2026 01:30 und am
+# 28.11.2026 13:50 und 15:30 (UTC) schaltete das jeweils den Cloudflare-Filter
+# für eine Stunde ein. Zurück kommt nichts; wirksam wird die Ablehnung durch
+# die Cloudflare-Regel gleichen Namens.
+User-agent: ShapBot
+Disallow: /
+
 # Baiduspider, Applebot und GPTBot bekommen das Forum und die Startseite, aber
 # nicht die Ranking-App. Baiduspider-render führt das JavaScript aus und zieht
 # dabei jede XHR mit: 8.700 von 13.900 Anfragen (14.-17.08.2026) waren reine
