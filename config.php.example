@@ -1,0 +1,17 @@
+<?php
+// phpBB 3.3.x auto-generated configuration file
+// Do not change anything in this file!
+$dbms = 'phpbb\\db\\driver\\mysqli';
+$dbhost = 'mariadb';
+$dbport = '3306';
+$dbname = 'pokerth';
+$dbuser = 'db-user';
+$dbpasswd = 'db-password';
+$table_prefix = 'phpbb_';
+$phpbb_adm_relative_path = 'adm/';
+$acm_type = 'phpbb\\cache\\driver\\file';
+
+if(!defined('PHPBB_INSTALLED')) @define('PHPBB_INSTALLED', true);
+if(!defined('PHPBB_ENVIRONMENT')) @define('PHPBB_ENVIRONMENT', 'production');
+if(!defined('DEBUG_CONTAINER'))  @define('DEBUG_CONTAINER', false);
+if(!defined('APP_SALT'))  @define('APP_SALT', 'same value as APP_SALT in pthranking/.env and DBServerEncryptionKey of the game server');
