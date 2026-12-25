@@ -59,9 +59,9 @@ if((!empty($_FILES["pdb_file"])) && ($_FILES['pdb_file']['error'] == 0)) {
 			$ip = $_SERVER['REMOTE_ADDR'];
 	
 			// check maximum number of id for transmitted ip
-			$query_1 = $db->prepare("SELECT count(*) as count_ip FROM log_file_analysis_upload_admin WHERE IP=\"".$ip."\" AND CURRENT_TIMESTAMP()-Timestamp <= ".SEC_COUNT_IP);
+			$query_1 = $db->prepare("SELECT count(*) as count_ip FROM log_file_analysis_upload_admin WHERE IP=? AND CURRENT_TIMESTAMP()-Timestamp <= ".SEC_COUNT_IP);
 // 			$query_1 = $db->prepare("SELECT count(*) as count_ip FROM Sessions WHERE IP=\"".$ip."\" AND strftime('%s','now')-strftime('%s',Timestamp) <= ".SEC_COUNT_IP);
-			$query_1->execute();
+			$query_1->execute(array($ip));
 			if($row_1 = $query_1->fetch(PDO::FETCH_ASSOC)) {
 				$count_ip = $row_1['count_ip'];
 			} else {

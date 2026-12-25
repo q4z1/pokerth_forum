@@ -161,7 +161,7 @@ function get_player_list($db,$uniqueGameID) {
 						$hand_text = $row_1['Hand_text'];
 						$end_text = strpos($row_1['Hand_text'],',');
 						if(!$end_text) $end_text = strlen($hand_text);
-						$player_list[7][$row['Seat']-1][0] = "[".int2string($row_1['Card_1']).",".int2string($row_1['Card_2'])."] ".substr($hand_text,0,$end_text);
+						$player_list[7][$row['Seat']-1][0] = "[".int2string($row_1['Card_1']).",".int2string($row_1['Card_2'])."] ".replace_spec_char(substr($hand_text,0,$end_text));
 					} else $player_list[7][$row['Seat']-1] = array();
 				} else $player_list[7][$row['Seat']-1] = array();
 			}
