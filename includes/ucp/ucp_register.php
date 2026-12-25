@@ -114,24 +114,20 @@ class ucp_register
 
 		if (!empty($login_link_data))
 		{
-			// Confirm that we have all necessary data
 			/* @var $provider_collection \phpbb\auth\provider_collection */
 			$provider_collection = $phpbb_container->get('auth.provider_collection');
-			$auth_config = $phpbb_container->get('config');
-			// SECURITY: never honour an arbitrary provider from the request. Doing so
-			// allows an attacker to pick a provider the board does not use (e.g. the
-			// apache provider, which trusts the client-supplied PHP_AUTH_USER header)
-			// and authenticate as any account without knowing its password.
-			$requested_provider = $request->variable('auth_provider', '');
-			$configured_provider = $auth_config->offsetGet('auth_method');
+			$auth_provider = $provider_collection->get_provider();
 
-			if ($requested_provider !== $configured_provider)
+			// Account linking during registration is only supported by the oauth provider
+			if (!$auth_provider instanceof \phpbb\auth\provider\oauth\oauth)
 			{
-				trigger_error('LOGIN_LINK_NO_DATA_PROVIDED');
+				trigger_error('NO_AUTH_OPERATION');
 			}
 
-			$auth_provider = $provider_collection->get_provider($requested_provider);
+			// Only linking via the login_link method is supported during registration
+			$login_link_data['link_method'] = 'login_link';
 
+			// Confirm that we have all necessary data
 			$result = $auth_provider->login_link_has_necessary_data($login_link_data);
 			if ($result !== null)
 			{
@@ -445,6 +441,16 @@ class ucp_register
 					$captcha->reset();
 				}
 
+				// Perform account linking if necessary. This has to happen before the user is logged in
+				// as the oauth token is bound to the current session.
+				$login_link_result = false;
+				if (!empty($login_link_data))
+				{
+					$login_link_data['user_id'] = $user_id;
+
+					$login_link_result = $auth_provider->link_account($login_link_data);
+				}
+
 				if ($coppa && $config['email_enable'])
 				{
 					$message = $user->lang['ACCOUNT_COPPA'];
@@ -537,17 +543,10 @@ class ucp_register
 					));
 				}
 
-				// Perform account linking if necessary
-				if (!empty($login_link_data))
+				// Show error if account linking failed
+				if ($login_link_result)
 				{
-					$login_link_data['user_id'] = $user_id;
-
-					$result = $auth_provider->link_account($login_link_data);
-
-					if ($result)
-					{
-						$message = $message . '<br /><br />' . $user->lang[$result];
-					}
+					$message = $message . '<br /><br />' . $user->lang[$login_link_result];
 				}
 
 				/**
@@ -722,15 +721,14 @@ class ucp_register
 		global $request;
 
 		$var_names = $request->variable_names(\phpbb\request\request_interface::POST);
-		$login_link_data = array();
-		$string_start_length = strlen('login_link_');
+		$login_link_data = [];
 
 		foreach ($var_names as $var_name)
 		{
-			if (strpos($var_name, 'login_link_') === 0)
+			if (preg_match('/^login_link_(?<key>[a-zA-Z0-9_]+)$/', $var_name, $matches))
 			{
-				$key_name = substr($var_name, $string_start_length);
-				$login_link_data[$key_name] = $request->variable($var_name, '', false, \phpbb\request\request_interface::POST);
+				$key_name = $matches['key'];
+				$login_link_data[$key_name] = $request->variable($var_name, '', true, \phpbb\request\request_interface::POST);
 			}
 		}
 
@@ -746,13 +744,16 @@ class ucp_register
 	*/
 	protected function get_login_link_data_for_hidden_fields($data)
 	{
-		$new_data = array();
+		$hidden_fields = array();
 
 		foreach ($data as $key => $value)
 		{
-			$new_data['login_link_' . $key] = $value;
+			if (preg_match('/^[a-zA-Z0-9_]+$/', $key))
+			{
+				$hidden_fields['login_link_' . $key] = $value;
+			}
 		}
 
-		return $new_data;
+		return $hidden_fields;
 	}
 }

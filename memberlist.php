@@ -428,7 +428,6 @@ switch ($mode)
 				{
 					if (check_form_key('memberlist_messaging'))
 					{
-
 						include_once($phpbb_root_path . 'includes/functions_messenger.' . $phpEx);
 
 						$subject = sprintf($user->lang['IM_JABBER_SUBJECT'], $user->data['username'], $config['server_name']);
@@ -774,6 +773,28 @@ switch ($mode)
 			$member['posts_in_queue'] = 0;
 		}
 
+		// Check if the user account of the shown profile is banned
+		$user_banned = false;
+		if ($auth->acl_get('m_ban') && $user_id != $user->data['user_id'])
+		{
+			$sql = 'SELECT ban_exclude
+				FROM ' . BANLIST_TABLE . '
+				WHERE ban_userid = ' . (int) $user_id . '
+					AND (ban_end = 0 OR ban_end >= ' . time() . ')';
+			$result = $db->sql_query($sql);
+			while ($row = $db->sql_fetchrow($result))
+			{
+				if (!empty($row['ban_exclude']))
+				{
+					$user_banned = false;
+					break;
+				}
+
+				$user_banned = true;
+			}
+			$db->sql_freeresult($result);
+		}
+
 		// Define the main array of vars to assign to memberlist_view.html
 		$template_ary = array(
 			'L_POSTS_IN_QUEUE'			=> $user->lang('NUM_POSTS_IN_QUEUE', $member['posts_in_queue']),
@@ -789,6 +810,7 @@ switch ($mode)
 			'EMAIL_IMG'					=> $user->img('icon_contact_email', $user->lang['EMAIL']),
 			'JABBER_IMG'				=> $user->img('icon_contact_jabber', $user->lang['JABBER']),
 			'SEARCH_IMG'				=> $user->img('icon_user_search', $user->lang['SEARCH']),
+			'S_USER_BANNED'				=> $user_banned,
 
 			'S_PROFILE_ACTION'			=> append_sid("{$phpbb_root_path}memberlist.$phpEx", 'mode=group'),
 			'S_GROUP_OPTIONS'			=> $group_options,
@@ -912,17 +934,17 @@ switch ($mode)
 		$user_id	= $request->variable('u', 0);
 		$topic_id	= $request->variable('t', 0);
 
-		if ($user_id)
+		if ($mode === 'contactadmin')
+		{
+			$form_name = 'admin';
+		}
+		else if ($user_id)
 		{
 			$form_name = 'user';
 		}
 		else if ($topic_id)
 		{
 			$form_name = 'topic';
-		}
-		else if ($mode === 'contactadmin')
-		{
-			$form_name = 'admin';
 		}
 		else
 		{
@@ -949,7 +971,12 @@ switch ($mode)
 		$template_html = $form->get_template_file();
 		$form->render($template);
 
-		if ($user_id)
+		if ($mode === 'contactadmin')
+		{
+			$navlink_name = $user->lang('CONTACT_ADMIN');
+			$navlink_url = append_sid("{$phpbb_root_path}memberlist.$phpEx", "mode=contactadmin");
+		}
+		else if ($user_id)
 		{
 			$navlink_name = $user->lang('SEND_EMAIL');
 			$navlink_url = append_sid("{$phpbb_root_path}memberlist.$phpEx", "mode=email&u=$user_id");
@@ -958,9 +985,9 @@ switch ($mode)
 		{
 			// Generate the navlinks based on the selected topic
 			$navlinks_sql_array = [
-				'SELECT'    => 'f.parent_id, f.forum_parents, f.left_id, f.right_id, f.forum_type, f.forum_name, 
-					f.forum_id, f.forum_desc, f.forum_desc_uid, f.forum_desc_bitfield, f.forum_desc_options, 
-					f.forum_options, t.topic_title',
+				'SELECT'    => 'f.parent_id, f.forum_parents, f.left_id, f.right_id, f.forum_type, f.forum_name,
+					f.forum_id, f.forum_desc, f.forum_desc_uid, f.forum_desc_bitfield, f.forum_desc_options,
+					f.forum_options, t.topic_title, t.topic_visibility, t.topic_poster',
 				'FROM'      => [
 					FORUMS_TABLE  => 'f',
 					TOPICS_TABLE  => 't',
@@ -973,6 +1000,13 @@ switch ($mode)
 			$topic_data = $db->sql_fetchrow($result);
 			$db->sql_freeresult($result);
 
+			/* @var $phpbb_content_visibility \phpbb\content_visibility */
+			$phpbb_content_visibility = $phpbb_container->get('content.visibility');
+			if (!$phpbb_content_visibility->is_visible('topic', $topic_data['forum_id'], $topic_data))
+			{
+				trigger_error('NO_TOPIC');
+			}
+
 			generate_forum_nav($topic_data);
 			$template->assign_block_vars('navlinks', array(
 				'BREADCRUMB_NAME'	=> $topic_data['topic_title'],
@@ -981,11 +1015,6 @@ switch ($mode)
 
 			$navlink_name = $user->lang('EMAIL_TOPIC');
 			$navlink_url = append_sid("{$phpbb_root_path}memberlist.$phpEx", "mode=email&t=$topic_id");
-		}
-		else if ($mode === 'contactadmin')
-		{
-			$navlink_name = $user->lang('CONTACT_ADMIN');
-			$navlink_url = append_sid("{$phpbb_root_path}memberlist.$phpEx", "mode=contactadmin");
 		}
 
 		$template->assign_block_vars('navlinks', array(
@@ -1045,7 +1074,8 @@ switch ($mode)
 		$sort_key_text = array('a' => $user->lang['SORT_USERNAME'], 'c' => $user->lang['SORT_JOINED'], 'd' => $user->lang['SORT_POST_COUNT']);
 		$sort_key_sql = array('a' => 'u.username_clean', 'c' => 'u.user_regdate', 'd' => 'u.user_posts');
 
-		if ($config['jab_enable'] && $auth->acl_get('u_sendim'))
+		$jabber_available = $config['jab_enable'] && $auth->acl_get('u_sendim');
+		if ($jabber_available)
 		{
 			$sort_key_text['k'] = $user->lang['JABBER'];
 			$sort_key_sql['k'] = 'u.user_jabber';
@@ -1141,7 +1171,7 @@ switch ($mode)
 
 			$sql_where .= ($username) ? ' AND u.username_clean ' . $db->sql_like_expression(str_replace('*', $db->get_any_char(), utf8_clean_string($username))) : '';
 			$sql_where .= ($auth->acl_get('a_user') && $email) ? ' AND u.user_email ' . $db->sql_like_expression(str_replace('*', $db->get_any_char(), $email)) . ' ' : '';
-			$sql_where .= ($jabber) ? ' AND u.user_jabber ' . $db->sql_like_expression(str_replace('*', $db->get_any_char(), $jabber)) . ' ' : '';
+			$sql_where .= ($jabber && $jabber_available) ? ' AND u.user_jabber ' . $db->sql_like_expression(str_replace('*', $db->get_any_char(), $jabber)) . ' ' : '';
 			$sql_where .= (is_numeric($count) && isset($find_key_match[$count_select])) ? ' AND u.user_posts ' . $find_key_match[$count_select] . ' ' . (int) $count . ' ' : '';
 
 			if (isset($find_key_match[$joined_select]) && count($joined) == 3)
@@ -1599,7 +1629,7 @@ switch ($mode)
 			$template->assign_vars(array(
 				'USERNAME'	=> $username,
 				'EMAIL'		=> $email,
-				'JABBER'	=> $jabber,
+				'JABBER'	=> $jabber_available ? $jabber : '',
 				'JOINED'	=> implode('-', $joined),
 				'ACTIVE'	=> implode('-', $active),
 				'COUNT'		=> $count,
@@ -1607,7 +1637,7 @@ switch ($mode)
 
 				'S_IP_SEARCH_ALLOWED'	=> ($auth->acl_getf_global('m_info')) ? true : false,
 				'S_EMAIL_SEARCH_ALLOWED'=> ($auth->acl_get('a_user')) ? true : false,
-				'S_JABBER_ENABLED'		=> $config['jab_enable'],
+				'S_JABBER_ENABLED'		=> $jabber_available,
 				'S_IN_SEARCH_POPUP'		=> ($form && $field) ? true : false,
 				'S_SEARCH_USER'			=> ($mode == 'searchuser' || ($mode == '' && $submit)),
 				'S_FORM_NAME'			=> $form,
@@ -1847,7 +1877,7 @@ switch ($mode)
 			'PROFILE_IMG'	=> $user->img('icon_user_profile', $user->lang['PROFILE']),
 			'PM_IMG'		=> $user->img('icon_contact_pm', $user->lang['SEND_PRIVATE_MESSAGE']),
 			'EMAIL_IMG'		=> $user->img('icon_contact_email', $user->lang['EMAIL']),
-			'JABBER_IMG'	=> $user->img('icon_contact_jabber', $user->lang['JABBER']),
+			'JABBER_IMG'	=> $jabber_available ? $user->img('icon_contact_jabber', $user->lang['JABBER']) : '',
 			'SEARCH_IMG'	=> $user->img('icon_user_search', $user->lang['SEARCH']),
 
 			'U_FIND_MEMBER'			=> ($config['load_search'] || $auth->acl_get('a_')) ? append_sid("{$phpbb_root_path}memberlist.$phpEx", 'mode=searchuser' . (($start) ? "&amp;start=$start" : '') . (!empty($params) ? '&amp;' . implode('&amp;', $params) : '')) : '',

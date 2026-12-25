@@ -392,6 +392,18 @@ class acp_groups
 					$group_desc = $request->variable('group_desc', '', true);
 					$group_type	= $request->variable('group_type', GROUP_FREE);
 
+					// Enforce default values for special groups, prevent non-special from becoming special
+					if (($group_row['group_type'] ?? GROUP_OPEN) == GROUP_SPECIAL)
+					{
+						$group_type = GROUP_SPECIAL;
+						$group_name = $group_row['group_name'];
+					}
+					else if ($group_type == GROUP_SPECIAL)
+					{
+						$error[] = $user->lang['GROUP_ERR_TYPE'];
+						$group_type = $group_row['group_type'] ?? GROUP_OPEN;
+					}
+
 					$allow_desc_bbcode	= $request->variable('desc_parse_bbcode', false);
 					$allow_desc_urls	= $request->variable('desc_parse_urls', false);
 					$allow_desc_smilies	= $request->variable('desc_parse_smilies', false);
@@ -881,6 +893,20 @@ class acp_groups
 				$s_action_options = '';
 				$options = array('default' => 'DEFAULT', 'approve' => 'APPROVE', 'demote' => 'DEMOTE', 'promote' => 'PROMOTE', 'deleteusers' => 'DELETE');
 
+				/**
+				 * Modify the list of available quick actions for a group.
+				 *
+				 * @event core.acp_manage_group_action_options_before
+				 * @var	int		group_id	The current group ID.
+				 * @var array	options		An array of HTML for the action select element.
+				 * @since 3.3.18-RC1
+				 */
+				$vars = array(
+					'group_id',
+					'options',
+				);
+				extract($phpbb_dispatcher->trigger_event('core.acp_manage_group_action_options_before', compact($vars)));
+
 				foreach ($options as $option => $lang)
 				{
 					$s_action_options .= '<option value="' . $option . '">' . $user->lang['GROUP_' . $lang] . '</option>';
@@ -938,6 +964,22 @@ class acp_groups
 				$db->sql_freeresult($result);
 
 				return;
+			break;
+
+			default:
+				/**
+				 * Handle any unspecified action for groups.
+				 *
+				 * @event core.acp_manage_group_default_action
+				 * @var	string	action				The current action.
+				 * @var	int		group_id			The current group ID.
+				 * @since 3.3.18-RC1
+				 */
+				$vars = array(
+					'action',
+					'group_id',
+				);
+				extract($phpbb_dispatcher->trigger_event('core.acp_manage_group_default_action', compact($vars)));
 			break;
 		}
 

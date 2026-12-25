@@ -799,12 +799,15 @@ class session
 
 				if ((int) $row['sessions'] <= 1 || empty($this->data['user_form_salt']))
 				{
-					$this->data['user_form_salt'] = unique_id();
+					$this->data['user_form_salt'] = strtolower(gen_rand_string(32));
 					// Update the form key
+					$sql_ary = [
+						'user_form_salt' => $this->data['user_form_salt'],
+						'user_last_active' => (int) $this->time_now,
+					];
 					$sql = 'UPDATE ' . USERS_TABLE . '
-					SET user_form_salt = \'' . $db->sql_escape($this->data['user_form_salt']) . '\',
-						user_last_active = ' . (int) $this->time_now . '
-					WHERE user_id = ' . (int) $this->data['user_id'];
+						SET ' . $db->sql_build_array('UPDATE', $sql_ary) . '
+						WHERE user_id = ' . (int) $this->data['user_id'];
 					$db->sql_query($sql);
 				}
 			}
@@ -1043,6 +1046,34 @@ class session
 		$phpbb_dispatcher->dispatch('core.session_gc_after');
 
 		return;
+	}
+
+	/**
+	* Anonymous session garbage collection
+	*
+	* Removes expired anonymous (guest) sessions using the shorter session_guest_length
+	* TTL. This is intentionally independent of session_gc() so it can be scheduled
+	* on a much tighter interval without touching registered-user session data.
+	*/
+	public function session_guest_gc(): void
+	{
+		global $db, $config;
+
+		if (!$this->time_now)
+		{
+			$this->time_now = time();
+		}
+
+		$guest_session_length = isset($config['session_guest_length'])
+			? min((int) $config['session_guest_length'], (int) $config['session_length'])
+			: (int) $config['session_length'];
+
+		$sql = 'DELETE FROM ' . SESSIONS_TABLE . '
+			WHERE session_user_id = ' . ANONYMOUS . '
+				AND session_time < ' . (int) ($this->time_now - $guest_session_length);
+		$db->sql_query($sql);
+
+		$config->set('session_guest_last_gc', $this->time_now, false);
 	}
 
 	/**
