@@ -29,8 +29,11 @@ if(isset($_GET['ID'])) {
 		$hand_cash = get_hand_cash($db,$_GET['UniqueGameID']);
 		$player_list = get_player_list($db,$_GET['UniqueGameID']);
 		$total_start_cash = 0;
+		$first_hand = 0;
+		while($first_hand < count($hand_cash[0])-1 && max(array_map(function($seat) use ($hand_cash,$first_hand) { return $hand_cash[$seat][$first_hand]; }, range(0,9))) <= 0) $first_hand++;
 		for($i=0;$i<count($hand_cash)-1;$i++) {
-			if(count($hand_cash[$i])>0) $total_start_cash+=max(0,$hand_cash[$i][0]);
+			// the first hands may be missing in the log
+			if(count($hand_cash[$i])>0) $total_start_cash+=max(0,$hand_cash[$i][$first_hand]);
 		}
 //die("<pre>".var_export($hand_cash,true)."</pre>");
 		$winner_found = false;
