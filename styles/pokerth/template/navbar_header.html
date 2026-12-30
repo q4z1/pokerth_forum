@@ -79,7 +79,7 @@
 
 		<!-- EVENT overall_header_navigation_prepend -->
 
-		<!-- FAQ-Dropdown: FAQ, Emoticons, Chat Rules -->
+		<!-- FAQ-Dropdown: FAQ, Ranking Rules, Chat Rules -->
 		<li class="dropdown-container" <!-- IF not S_USER_LOGGED_IN -->data-skip-responsive="true"<!-- ELSE -->data-last-responsive="true"<!-- ENDIF -->>
 			<a href="{U_FAQ}" class="dropdown-trigger" title="{L_FAQ_EXPLAIN}" role="menuitem">
 				<i class="icon fa-question-circle fa-fw" aria-hidden="true"></i><span>FAQ</span>
@@ -93,6 +93,11 @@
 						</a>
 					</li>
 					<li class="separator"></li>
+					<li>
+						<a href="{{ path('phpbb_pages_dynamic_route_13') }}" role="menuitem">
+							<i class="icon fa-trophy fa-fw" aria-hidden="true"></i><span>Ranking Rules</span>
+						</a>
+					</li>
 					<li>
 						<a href="{{ path('phpbb_pages_dynamic_route_11') }}" role="menuitem">
 							<i class="icon fa-gavel fa-fw" aria-hidden="true"></i><span>Chat Rules</span>
